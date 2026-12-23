@@ -1,0 +1,31 @@
+{
+ "name": "AI Limits Left",
+ "prompt": "Build a widget that shows how much is left of the 5-hour and weekly limits of my AI plans, when they reset (date and time), and whether I have banked usage resets. The readings come from ai_limits.py on my computer. It shows each service that the script sends, also ones that I add later",
+ "look": {
+  "level": 3,
+  "style": "Two batteries",
+  "idea": "How much AI use is left right now",
+  "hero": "percent left in the 5-hour window, on a battery that is filled that far",
+  "archetype": "level",
+  "palette": "light purple, deep violet",
+  "type": "rounded, number 28 to 34"
+ },
+ "hosts": [
+  "ntfy.sh"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 60
+  }
+ ]
+}
