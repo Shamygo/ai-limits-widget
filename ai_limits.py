@@ -13,6 +13,7 @@ It asks the tools that you are already signed in to:
   Claude   Claude Code's own report (claude -p "/usage"). It asks no model, so it uses none of your limit
   ChatGPT  Codex's own app server (account/rateLimits/read)
   Gemini   Google's own command `agy usage --json` (Antigravity CLI 1.5.22 or later)
+  Grok     xAI's own command `grok usage --json` (Grok Build CLI 2 or later)
   Others   any command that you add, which prints a little JSON
 
 It never opens, copies or sends a login. It sends only the names of your services, percentages,
@@ -34,7 +35,7 @@ import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
 from pathlib import Path
 
@@ -52,11 +53,11 @@ MOST_SERVICES, LONGEST_NAME = 12, 12
 WINDOWS = sys.platform == "win32"
 if WINDOWS:
     LOCAL, ROAMING = (Path(os.environ.get(name, HOME / "AppData" / folder)) for name, folder in (("LOCALAPPDATA", "Local"), ("APPDATA", "Roaming")))
-    EXTRA_PATHS = [str(p) for p in (HOME / ".local/bin", LOCAL / "agy/bin", ROAMING / "npm", LOCAL / "Microsoft/WinGet/Links",
+    EXTRA_PATHS = [str(p) for p in (HOME / ".local/bin", LOCAL / "agy/bin", HOME / ".grok/bin", ROAMING / "npm", LOCAL / "Microsoft/WinGet/Links",
                                     LOCAL / "Programs/OpenAI/Codex/bin")]
 else:
     EXTRA_PATHS = ["/opt/homebrew/bin", "/usr/local/bin", str(HOME / ".local/bin"), str(HOME / ".npm-global/bin"),
-                   str(HOME / ".bun/bin"), "/Applications/Codex.app/Contents/Resources"]
+                   str(HOME / ".bun/bin"), str(HOME / ".grok/bin"), "/Applications/Codex.app/Contents/Resources"]
 # For each tool that this script starts: UTF-8, and no black window that pops up on Windows.
 QUIET = {"text": True, "encoding": "utf-8", "errors": "replace", "creationflags": 0x08000000 if WINDOWS else 0}
 
@@ -237,6 +238,30 @@ def read_gemini(extra=None, timeout=90):
     return {"windows": gemini_windows(report)}
 
 
+def read_grok(extra=None, timeout=60):
+    done = subprocess.run([find("grok"), "usage", "--json"], stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
+                          env=environment(extra), cwd=str(HOME), **QUIET)
+    try:
+        report = json.loads(done.stdout)
+    except ValueError:
+        if looks_signed_out(done.stdout + done.stderr):
+            raise SignedOut("Grok is signed out. Run: grok login")
+        raise RuntimeError("`grok usage --json` gave no JSON. It needs Grok Build CLI 2 or later")
+    return {"windows": grok_windows(report)}
+
+
+def grok_windows(report):
+    """1 limit for the whole plan: Grok, Grok Build and, on The X Subscription, Grok Bot share it."""
+    if not isinstance(report, dict) or report.get("status") != "ok" or report.get("partialFailure") or not is_number(report.get("usedPercent")):
+        if looks_signed_out(json.dumps(report)):
+            raise SignedOut("Grok is signed out. Run: grok login")
+        raise RuntimeError("Grok gave no usage for this plan")
+    minutes = {"weekly": 10080, "monthly": 43200}.get(str(report.get("period")).lower())
+    if not minutes:
+        raise RuntimeError("Grok gave a limit of a length that this script does not know")
+    return [{"minutes": minutes, "left": clamp(100 - report["usedPercent"]), "reset": moment(report.get("resetsAt"))}]
+
+
 def pick(source, *names):
     for name in names:
         if source.get(name) is not None:
@@ -320,7 +345,7 @@ def clamp(value):
 
 # id: the name on the widget, the small word beside it, the command it needs, how to read it
 BUILT_IN = {"claude": ("Claude", "", "claude", read_claude), "codex": ("ChatGPT", "Codex", "codex", read_codex),
-            "gemini": ("Gemini", "Antigravity", "agy", read_gemini)}
+            "gemini": ("Gemini", "Antigravity", "agy", read_gemini), "grok": ("Grok", "Build", "grok", read_grok)}
 
 
 def slug(name):
@@ -365,15 +390,26 @@ def reading(service):
         return {"windows": [], "error": "failed"}, "could not read it (%s)" % problem
 
 
-def collect():
-    asked, services = all_services(), {}
-    with ThreadPoolExecutor(MOST_SERVICES) as pool:   # all at once: someone may be waiting for it
-        for service, (found, note) in zip(asked, pool.map(reading, asked)):
-            services[service["id"]] = {"name": service["name"], "tool": service["tool"], **found}
-            print("%-15s %s" % (service["name"], note))
-    if not services:
-        print("No AI tool found. Install and sign in to Claude Code, Codex or Antigravity, or add your own (see README.md).")
-    return {"v": 1, "at": int(time.time() * 1000), "services": services}
+def collect(early=None):
+    """All services at once. After a tap on refresh someone waits: `early` then gets what is there after 4 seconds, if a slow tool is not done."""
+    asked = all_services()
+    with ThreadPoolExecutor(MOST_SERVICES) as pool:
+        jobs = [pool.submit(reading, service) for service in asked]
+        if early:
+            done, slow = wait(jobs, 4)
+            if done and slow:
+                early(report_of(asked, [job.result()[0] if job in done else {"windows": [], "waiting": True} for job in jobs]))
+        results = [job.result() for job in jobs]
+    for service, (_, note) in zip(asked, results):
+        print("%-15s %s" % (service["name"], note))
+    if not asked:
+        print("No AI tool found. Install and sign in to Claude Code, Codex, Antigravity or Grok Build, or add your own (see README.md).")
+    return report_of(asked, [found for found, _ in results])
+
+
+def report_of(asked, found):
+    return {"v": 1, "at": int(time.time() * 1000), "services": {service["id"]: {"name": service["name"], "tool": service["tool"], **one}
+                                                                for service, one in zip(asked, found)}}
 
 
 def length(minutes):
@@ -395,11 +431,11 @@ def send(report):
     return False
 
 
-def send_and_log():
+def send_and_log(early=None):
     """1 run with no screen: what it says goes to last.log."""
     with open(FOLDER / "last.log", "w", encoding="utf-8") as log, contextlib.redirect_stdout(log):
         print(datetime.now().strftime("%Y-%m-%d %H:%M"))
-        return send(collect())
+        return send(collect(early))
 
 
 def listen():
@@ -416,7 +452,7 @@ def listen():
             if is_refresh(line) and (FOLDER / "config.json").exists():
                 time.sleep(max(0, 5 - (time.time() - last)))   # at most 1 reading in 5 seconds
                 try:
-                    send_and_log()
+                    send_and_log(early=send)
                 except Exception:   # the next tap, or the timer, tries again
                     pass
                 last = time.time()
@@ -460,7 +496,7 @@ def add(name, kind, command, env):
     if slug(name) in BUILT_IN or any(slug(s["name"]) == slug(name) for s in config["services"]):
         sys.exit("There is a service with that name already. Take another name, or remove that one first.")
     if bool(kind) == bool(command):
-        sys.exit("Say what to read: --type claude, codex or gemini for another account, or --command for another tool.")
+        sys.exit("Say what to read: --type claude, codex, gemini or grok for another account, or --command for another tool.")
     pairs = dict(pair.split("=", 1) for pair in env if "=" in pair)
     if kind and not pairs:
         sys.exit("Another account needs its own sign-in folder, such as --env CLAUDE_CONFIG_DIR=... or --env CODEX_HOME=...")

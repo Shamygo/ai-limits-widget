@@ -1,13 +1,13 @@
 # AI Limits Left
 
-An iPhone widget that shows how much is left of your Claude, ChatGPT and Gemini plans, and when each limit resets. You can add a second account, or any other AI tool.
+An iPhone widget that shows how much is left of your Claude, ChatGPT, Gemini and Grok plans, and when each limit resets. You can add a second account, or any other AI tool.
 
 ![The widget in three sizes, with made-up numbers](docs/preview.png)
 
 - Percent left of the 5-hour and the weekly limit
 - The date and time of each reset
-- A refresh button that asks your computer for new numbers, usually within 10 seconds (in every size but small)
-- Banked usage resets (the ticket), for ChatGPT only: Codex is the only one of the three whose report includes them
+- A refresh button that asks your computer for new numbers, usually within 10 seconds, or up to 17 with Grok (in every size but small)
+- Banked usage resets (the ticket), for ChatGPT only: Codex is the only one of these tools whose report includes them
 - Pace, in the extra large size: will the week's limit last the week?
 
 ## How it works
@@ -27,8 +27,11 @@ The script never opens your login files and never sends a login. It needs no oth
 | Claude | Claude Code | `claude auth login` |
 | ChatGPT | Codex CLI | `codex login` |
 | Gemini | Antigravity CLI 1.5.22 or later | `agy login` |
+| Grok | Grok Build CLI 2 or later | `grok login` |
 
 Services that you don't have are left out.
+
+**Grok Bot:** the Grok number is your plan's weekly limit as Grok Build reports it. On The X Subscription, Grok Bot shares that limit. On an older SuperGrok or Cursor plan, Grok Bot can have a limit of its own that is not shown. To check, compare it with Settings > Usage & billing in Grok Bot. Grok's tool takes about 10 seconds to answer, so after a tap on refresh the other numbers are sent first.
 
 ## Set it up
 
@@ -75,7 +78,7 @@ python ai_limits.py add "My AI" --command python /full/path/to/my_ai.py
 
 `minutes` is the length of the limit: 300 is 5 hours, 10080 is a week, 43200 is 30 days. Give `left` or `used` as a percentage. `reset` and `banked` are optional. Start from [examples/my_ai.py](examples/my_ai.py). This only works if the tool has some way to report your usage. If you get one working, a pull request is welcome.
 
-New services show up on the widget by themselves, 12 at most. With more than three, a button shows the next ones (in the small size, tap the widget). In medium that button takes the place of refresh.
+New services show up on the widget by themselves, 12 at most. With more than three, a button shows the next ones (in the small size, tap the widget).
 
 ```
 python ai_limits.py list
@@ -108,4 +111,4 @@ These tools can change what they report at any time, and then a reading can fail
 python -m unittest discover tests
 ```
 
-Made with Claude Code. This is an unofficial project, not affiliated with Anthropic, OpenAI, Google or ntfy. The icons in the preview are from [Phosphor](https://phosphoricons.com) (MIT). [MIT license](LICENSE).
+Made with Claude Code. This is an unofficial project, not affiliated with Anthropic, OpenAI, Google, xAI or ntfy. The icons in the preview are from [Phosphor](https://phosphoricons.com) (MIT). [MIT license](LICENSE).
