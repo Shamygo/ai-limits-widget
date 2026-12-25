@@ -16,9 +16,9 @@ const read = ctx => ctx.state.list.map(d => {
   const short = all.find(w => w.minutes <= 1440) || null, long = all.find(w => w.minutes > 1440) || null;
   return { id: d.id, name: d.name, tool: d.tool, error: d.error || "", banked: d.banked ?? null, main: short || long, other: short ? long : null };
 });
-// More than 3 services: pages of 3. A button shows the next ones, in small a tap on the widget. The Lock Screen shows the 3 with the least left.
-const pageOf = ctx => { const all = read(ctx), pages = Math.max(1, Math.ceil(all.length / PER_PAGE)), page = (ctx.state.page[ctx.family] || 0) % pages;
-  return { pages, page, list: all.slice(page * PER_PAGE, (page + 1) * PER_PAGE) }; };
+// Medium and large hold 4 services on a page, the others 3. Are there more, there are pages. A button shows the next ones, in small a tap on the widget. The Lock Screen shows the 3 with the least left.
+const pageOf = ctx => { const all = read(ctx), size = ["medium", "large"].includes(ctx.family) ? 4 : PER_PAGE, pages = Math.max(1, Math.ceil(all.length / size)), page = (ctx.state.page?.[ctx.family] || 0) % pages;
+  return { pages, page, full: all.length > PER_PAGE && size === 4, list: all.slice(page * size, (page + 1) * size) }; };
 const lowest = ctx => { const all = read(ctx); return all.length <= PER_PAGE ? all : [...all].sort((a, b) => (a.main ? a.main.left : 101) - (b.main ? b.main.left : 101)).slice(0, PER_PAGE); };
 const span = w => (w.minutes <= 1440 ? Math.round(w.minutes / 60) + "-hour" : w.minutes <= 10080 ? "Week" : "Month");
 const clock = (ctx, at) => {
@@ -80,19 +80,27 @@ const paceRow = (ctx, s, width, height, words) => { const p = pace(ctx, s), shar
 
 // Small: name and percent, the levels, then when they reset: the 5-hour time and the week's date.
 const smallRow = (ctx, s, i, W) => VStack({ align: "leading", spacing: 1, height: 40, width: W, frameAlign: "topLeading" },
-  HStack({ spacing: 4, width: W, height: 16 }, t(s.name, 13, "semibold", { fontWidth: s.name.length > 8 ? "condensed" : "standard", minScale: 0.7, ...LEFT }), i === 0 ? old(ctx) : null, s.main ? percent(s.main, 13, 13) : second(why(s), 13, { fixedSize: true })),
+  HStack({ spacing: 4, width: W, height: 16 }, t(s.name, 13, "semibold", { fontWidth: s.name.length > 8 ? "condensed" : "standard", minScale: 0.7, ...LEFT }), i === 0 && s.main ? old(ctx) : null, s.main ? percent(s.main, 13, 13) : second(why(s), 13, { fontWidth: "condensed", fixedSize: true })),
   battery(s.main, W, 5), s.other ? bar(s.other, W, 2) : null,
   s.main ? HStack({ spacing: 3, width: W, height: 16 }, second(soon(ctx, s), 13, { fontWidth: "condensed", minScale: 0.8, ...LEFT }), banked(s, false)) : null);
 
 // Medium: one column for each service. Under each level stands its reset.
 const column = (ctx, s, i, w, corner) => VStack({ align: "leading", spacing: 0, width: w, height: 122, frameAlign: "topLeading" },
   HStack({ spacing: 4, height: 18, width: corner ? w - 32 : w }, t(s.name, 15, "semibold", { fontWidth: s.name.length > 8 ? "condensed" : "standard", minScale: 0.7, ...LEFT }), i === 0 ? old(ctx) : null),
-  HStack({ height: 34 }, s.main ? percent(s.main, 28) : t(why(s), 15, "bold")),
+  HStack({ height: 34 }, s.main ? percent(s.main, 28) : t(why(s), 15, "bold", { fontWidth: "condensed", minScale: 0.7, width: w, frameAlign: "leading" })),
   battery(s.main, w, 10),
   s.main ? HStack({ spacing: 3, height: 16, width: w, margin: { top: 2 } }, s.main.minutes <= 1440 ? resetIcon() : null, second(brief(ctx, s.main), 13, { fontWidth: "condensed", minScale: 0.65, ...LEFT })) : null,
   s.other ? HStack({ margin: { top: 3 } }, bar(s.other, w, 4)) : null,
   s.main ? HStack({ spacing: 3, width: w, height: 16, margin: { top: s.other ? 2 : 0 } }, second(s.other ? span(s.other) + " " + s.other.left + "%" : span(s.main), 13, { fontWidth: "condensed", minScale: 0.7, ...LEFT }), banked(s, false)) : null,
   s.other ? second(brief(ctx, s.other), 13, { fontWidth: "condensed", minScale: 0.65, width: w, frameAlign: "leading", height: 16 }) : null);
+
+// 4 services on 1 page: a cell for each, 2 by 2 in medium, below each other in large.
+const cell = (ctx, s, i, w, corner) => { const wide = w > 200, when = x => (wide ? moment(ctx, x) : brief(ctx, x)), fit = { fontWidth: wide ? "standard" : "condensed", minScale: 0.7 };
+  return VStack({ align: "leading", spacing: 0, width: w, height: 58, frameAlign: "topLeading" },
+    HStack({ spacing: 6, height: 20, width: corner ? w - 32 : w }, t(s.name, 15, "semibold", { fontWidth: s.name.length > 8 ? "condensed" : "standard", minScale: 0.7 }), s.main ? percent(s.main, 17, 13) : second(why(s), 13, { fontWidth: "condensed", minScale: 0.7 }), i === 0 ? old(ctx) : null, Spacer({ minLength: 0 })),
+    battery(s.main, w, 8),
+    s.main ? HStack({ spacing: 4, height: 15, width: w }, second(span(s.main) + (s.main.reset ? (wide ? " resets " : ", ") + when(s.main) : " not started"), 13, { ...fit, ...LEFT }), banked(s, false)) : null,
+    s.other ? HStack({ height: 15, width: w }, second(span(s.other) + " " + s.other.left + "%, " + (s.other.reset ? (wide ? "resets " : "") + when(s.other) : "not started"), 13, { ...fit, ...LEFT, color: s.other.left <= LOW ? ALERT : GRAY })) : null); };
 
 widget = {
   layout: 2,
@@ -105,7 +113,7 @@ widget = {
     if (!last) return;   // nothing sent in the last 12 hours: the old reading stays, with its age
     const d = JSON.parse(JSON.parse(last).message);
     if (d.v !== 1 || !(d.at > 0) || !d.services) throw new Error("unexpected reading");
-    const before = ctx.state.list, list = Object.entries(d.services).slice(0, 12).map(([id, s]) => ({ id, name: String(s.name || id).slice(0, 12), tool: String(s.tool || "").slice(0, 14),
+    const before = ctx.state.list || [], list = Object.entries(d.services).slice(0, 12).map(([id, s]) => ({ id, name: String(s.name || id).slice(0, 12), tool: String(s.tool || "").slice(0, 14),
       error: ["signin", "missing", "failed"].includes(s.error) ? s.error : "", banked: Number.isInteger(s.banked) && s.banked >= 0 ? Math.min(99, s.banked) : null,
       windows: (Array.isArray(s.windows) ? s.windows : []).slice(0, 4).filter(w => Number.isFinite(w.left) && w.minutes > 0)
         .map(w => ({ minutes: w.minutes, left: Math.min(100, Math.max(0, Math.round(w.left))), reset: w.reset > 0 ? w.reset : null })), waiting: s.waiting === true }))
@@ -122,29 +130,31 @@ widget = {
     async refresh(ctx) {   // asks the computer for a new reading, and waits up to 17 seconds for all of it
       const before = ctx.state.at, r = await fetch(ASK, { method: "POST", headers: { Cache: "no", Firebase: "no", Priority: "min" }, body: "refresh" });
       if (!r.ok) throw new Error("HTTP " + r.status + " for the refresh");
+      if (!(await r.json()).id) return widget.load(ctx);   // a trial run: the iPhone tries each button when it takes the widget, and sends nothing. So do not wait
       for (const wait of [3500, 2000, 2000, 2500, 2500, 2500]) { await sleep(wait); await widget.load(ctx); if (ctx.state.at > before && !ctx.state.partial) return; }
       if (ctx.state.at <= before) ctx.state.silent = Math.max(ctx.now, ctx.state.silent + 1);
     },
     next(ctx) { const { page, pages } = pageOf(ctx); ctx.state.page = { ...ctx.state.page, [ctx.family]: (page + 1) % pages }; },
   },
-  leftOut: { small: ["refresh"] },
+  leftOut: { small: ["refresh"], medium: ["next"], large: ["next"] },
   render(ctx) {
     const f = ctx.family, W = ctx.width - 40, col = { ...ROOT, align: "leading", spacing: 0 }, top = { ...col, frameAlign: "topLeading" };
     if (!ctx.state.list.length) { const small = f === "small", words = [t("AI limits", 17, "semibold"), second(small || f === "medium" ? "No reading yet" : "Waiting for your computer", small ? 13 : 15)];
       const again = Button({ action: "refresh" }, t("Check again", 15, "semibold", { color: GROUND, background: INK, clip: "capsule", height: 40, padding: { horizontal: 16 } }));
       if (f === "medium") return HStack({ ...ROOT, spacing: 20 }, battery(null, 96, 48), VStack({ align: "leading", spacing: 6, ...LEFT }, words, HStack({ margin: { top: 6 } }, again)));
       return VStack({ ...col, align: "center", spacing: 12 }, battery(null, small ? 90 : 210, small ? 36 : 96), words, small ? null : again); }
-    const { pages, list: all } = pageOf(ctx), more = pages > 1;
+    const { pages, full, list: all } = pageOf(ctx), more = pages > 1;
     if (f === "small") { const rows = all.map((s, i) => smallRow(ctx, s, i, W));
       return VStack({ ...top, spacing: 1 }, more ? Button({ action: "next", label: "Next services" }, VStack({ align: "leading", spacing: 1, width: W, height: 122, frameAlign: "topLeading" }, rows)) : rows); }
-    if (f === "medium") { const n = more ? PER_PAGE : Math.max(1, all.length), gap = more ? 10 : 12, w = Math.floor((W - (more ? 32 : 0) - gap * (n - 1)) / n);
-      // With more pages, both buttons stand in a narrow strip at the right.
-      if (more) return ZStack({ ...ROOT, align: "topTrailing" }, HStack({ align: "top", spacing: gap, ...FULL, frameAlign: "topLeading" }, all.map((s, i) => column(ctx, s, i, w, false))), VStack({ spacing: 58, width: 32, height: 122 }, next(), refresh(ctx)));
+    if (f === "medium" && full) { const w = Math.floor((W - (more ? 32 : 0) - 14) / 2), row = i => HStack({ align: "top", spacing: 14 }, all.slice(i, i + 2).map((s, k) => cell(ctx, s, i + k, w, !more && i + k === 1)));
+      return ZStack({ ...ROOT, align: "topTrailing" }, VStack({ align: "leading", spacing: 6, ...FULL, frameAlign: "topLeading" }, row(0), all.length > 2 ? row(2) : null), more ? VStack({ spacing: 58, width: 32, height: 122 }, next(), refresh(ctx)) : refresh(ctx)); }
+    if (f === "medium") { const n = Math.max(1, all.length), gap = 12, w = Math.floor((W - gap * (n - 1)) / n);
       return ZStack({ ...ROOT, align: "topTrailing" }, HStack({ align: "top", spacing: gap, ...FULL }, all.map((s, i) => column(ctx, s, i, w, i === n - 1))), refresh(ctx)); }
     const head = HStack({ spacing: 8, height: 34, align: "top", width: W }, t("AI limits left", 17, "semibold", LEFT), ctx.state.silent ? second("Computer is off", 13, { fixedSize: true }) : null, more ? next() : null, refresh(ctx));
     if (f === "extraWide") { const w = Math.floor((W - 32) / 2);
       return HStack({ ...ROOT, align: "top", frameAlign: "top", spacing: 32 }, VStack({ align: "leading", spacing: 0, width: w }, HStack({ height: 34, align: "top", width: w, frameAlign: "top" }, t("AI limits left", 17, "semibold", LEFT)), VStack({ align: "leading", spacing: 13 }, all.map(s => block(ctx, s, w)))),
         VStack({ align: "leading", spacing: 0, width: w }, HStack({ height: 34, align: "top", width: w, frameAlign: "top" }, t("Pace", 17, "semibold", LEFT), more ? next() : null, refresh(ctx)), VStack({ align: "leading", spacing: 16 }, all.map(s => paceRow(ctx, s, w, 38, true))))); }
+    if (f === "large" && full) return VStack(top, head, VStack({ align: "leading", spacing: 16 }, all.map((s, i) => cell(ctx, s, i, W, false))));
     return VStack(top, head, VStack({ align: "leading", spacing: 13 }, all.map(s => block(ctx, s, W))),
       f === "extraLarge" ? VStack({ align: "leading", spacing: 14, margin: { top: 20 } }, t("Pace", 17, "semibold"), all.map(s => paceRow(ctx, s, W, 12))) : null);
   },
