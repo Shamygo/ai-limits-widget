@@ -2,13 +2,13 @@
 
 An iPhone widget that shows how much is left of your Claude, ChatGPT, Gemini and Grok plans, and when each limit resets. You can add a second account, or any other AI tool.
 
-![The widget in three sizes, with made-up numbers](docs/preview.png)
+![The widget in three sizes, and the pace page of the large one, with made-up numbers](docs/preview.png)
 
 - Percent left of the 5-hour and the weekly limit
 - The date and time of each reset
 - A refresh button that asks your computer for new numbers, usually within 10 seconds, or up to 17 with Grok (in every size but small)
 - Banked usage resets (the ticket), for ChatGPT only: Codex is the only one of these tools whose report includes them
-- Pace, in the extra large size: will the week's limit last the week?
+- Pace, in the large and extra large sizes: will the week's limit last the week?
 
 ## How it works
 
@@ -78,7 +78,9 @@ python ai_limits.py add "My AI" --command python /full/path/to/my_ai.py
 
 `minutes` is the length of the limit: 300 is 5 hours, 10080 is a week, 43200 is 30 days. Give `left` or `used` as a percentage. `reset` and `banked` are optional. Start from [examples/my_ai.py](examples/my_ai.py). This only works if the tool has some way to report your usage. If you get one working, a pull request is welcome.
 
-New services show up on the widget by themselves, 12 at most. Medium and large show up to four on one page. The small size shows three: tap the widget for the rest. When there are more than fit, the other sizes get an arrow button.
+New services show up on the widget by themselves, 12 at most. Small shows three on a page, medium four, large eight and extra large twelve. Services that are signed out come last. In small, tap the widget for the rest. In the other sizes an arrow button turns the page.
+
+In large, pace has its own page after the services. In extra large it does too once you have more than three services.
 
 ```
 python ai_limits.py list
