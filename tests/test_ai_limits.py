@@ -113,11 +113,40 @@ class OtherTools(Case):
             self.quiet(a.remove, "one")
 
 
+class Grok(Case):
+    REPORT = {"status": "ok", "plan": "Super", "period": "weekly", "usedPercent": 15.05, "resetsAt": "2026-12-08T01:11:52Z", "partialFailure": None}
+
+    def test_weekly(self):
+        self.assertEqual(a.grok_windows(self.REPORT), [{"minutes": 10080, "left": 85, "reset": 1796692312000}])
+
+    def test_never_makes_up_a_number(self):
+        for change in ({"status": "error"}, {"usedPercent": None}, {"period": "daily"}, {"partialFailure": {"code": "x"}}):
+            with self.assertRaises(RuntimeError):
+                a.grok_windows({**self.REPORT, **change})
+
+
 class RefreshButton(Case):
     def test_only_the_word_refresh_asks_for_a_reading(self):
         self.assertTrue(a.is_refresh('{"event": "message", "message": "refresh"}'))
         for line in ('{"event": "keepalive"}', '{"event": "open"}', '{"event": "message", "message": "rm -rf"}', '{"event": "message"}', "[]", "", "oops"):
             self.assertFalse(a.is_refresh(line), line)
+
+
+class SlowTool(Case):
+    def test_the_quick_ones_go_first(self):
+        import time as clock
+        window = {"minutes": 300, "left": 50, "reset": None}
+        slow = lambda: clock.sleep(0.6) or {"windows": [window]}
+        asked = [{"id": "q", "name": "Q", "tool": "", "read": lambda: {"windows": [window]}}, {"id": "s", "name": "S", "tool": "", "read": slow}]
+        real, a.all_services, early, wait = (a.all_services, lambda: asked, [], a.wait)
+        a.wait = lambda jobs, seconds: wait(jobs, 0.2)
+        try:
+            last = a.collect(early.append)
+        finally:
+            a.all_services, a.wait = real, wait
+        self.assertEqual(len(early), 1)
+        self.assertEqual((early[0]["services"]["q"]["windows"], early[0]["services"]["s"]), ([window], {"name": "S", "tool": "", "windows": [], "waiting": True}))
+        self.assertEqual(last["services"]["s"], {"name": "S", "tool": "", "windows": [window]})
 
 
 class Private(Case):
