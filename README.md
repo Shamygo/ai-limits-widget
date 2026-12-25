@@ -78,7 +78,7 @@ python ai_limits.py add "My AI" --command python /full/path/to/my_ai.py
 
 `minutes` is the length of the limit: 300 is 5 hours, 10080 is a week, 43200 is 30 days. Give `left` or `used` as a percentage. `reset` and `banked` are optional. Start from [examples/my_ai.py](examples/my_ai.py). This only works if the tool has some way to report your usage. If you get one working, a pull request is welcome.
 
-New services show up on the widget by themselves, 12 at most. With more than three, a button shows the next ones (in the small size, tap the widget).
+New services show up on the widget by themselves, 12 at most. Medium and large show up to four on one page. The small size shows three: tap the widget for the rest. When there are more than fit, the other sizes get an arrow button.
 
 ```
 python ai_limits.py list
